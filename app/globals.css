@@ -93,7 +93,10 @@ button, a, input, select {
 }
 
 /* Focus styles */
-button:focus-visible, input:focus-visible {
-  outline: 2px solid #9333ea;
+button:focus-visible {
+  outline: 2px solid rgba(147, 51, 234, 0.7);
   outline-offset: 2px;
+}
+input:focus, input:focus-visible {
+  outline: none;
 }

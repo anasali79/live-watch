@@ -1169,24 +1169,31 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
               exit={{ opacity: 0, y: 20 }}
               transition={{ duration: 0.2 }}
               className="fixed inset-x-0 bottom-0 z-30 pointer-events-none flex flex-col justify-end px-3 pb-3"
-              style={{ maxHeight: '42vh' }}
+              style={{ maxHeight: '48vh' }}
             >
-              {/* Floating translucent messages */}
+              {/* Floating translucent scrollable messages (5-7 visible, scroll up/down for history) */}
               <div
-                className="overflow-y-auto space-y-1.5 mb-2 pr-1 max-h-[28vh] pointer-events-auto"
+                className="overflow-y-auto overscroll-contain touch-pan-y space-y-2 mb-2.5 pr-1 max-h-[36vh] pointer-events-auto"
                 style={{
-                  maskImage: 'linear-gradient(to bottom, transparent 0%, black 22%, black 100%)',
-                  WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 22%, black 100%)',
+                  maskImage: 'linear-gradient(to bottom, transparent 0%, black 10%, black 100%)',
+                  WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 10%, black 100%)',
                 }}
               >
-                {messages.slice(-25).map(msg => (
+                {messages.length === 0 && (
+                  <div className="inline-block bg-black/45 backdrop-blur-md border border-white/10 rounded-2xl px-3.5 py-2 text-xs text-gray-300">
+                    💬 Say hi to start chatting!
+                  </div>
+                )}
+                {messages.map(msg => (
                   <div key={msg.id} className="flex items-start gap-1.5 chat-message-enter">
-                    <div className={`inline-block max-w-[85%] rounded-2xl px-3 py-1.5 text-xs backdrop-blur-md shadow-sm break-words ${
+                    <div className={`inline-block max-w-[82%] rounded-2xl px-3.5 py-2 text-[13px] leading-snug backdrop-blur-md shadow-md break-words ${
                       msg.username === username
                         ? 'bg-purple-600/75 text-white border border-purple-400/30'
-                        : 'bg-black/55 text-gray-100 border border-white/10'
+                        : 'bg-black/60 text-gray-100 border border-white/15'
                     }`}>
-                      <span className="font-semibold text-purple-300 mr-1.5">{msg.username}:</span>
+                      <span className={`font-semibold mr-1.5 ${msg.username === username ? 'text-purple-200' : 'text-purple-300'}`}>
+                        {msg.username}:
+                      </span>
                       <span>{msg.message}</span>
                     </div>
                   </div>
@@ -1194,15 +1201,15 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
                 <div ref={chatEndRef} />
               </div>
 
-              {/* Compact translucent input bar */}
-              <div className="flex items-center gap-2 pointer-events-auto bg-black/65 backdrop-blur-md border border-white/15 rounded-full px-3 py-1.5 shadow-xl">
+              {/* Compact translucent input bar (no ugly focus box) */}
+              <div className="flex items-center gap-2 pointer-events-auto bg-black/70 backdrop-blur-md border border-white/20 focus-within:border-purple-400/60 focus-within:bg-black/80 rounded-full px-3.5 py-1.5 shadow-xl transition-colors">
                 <input
                   type="text"
                   placeholder="Chat while watching..."
                   value={chatInput}
                   onChange={e => setChatInput(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-                  className="flex-1 bg-transparent text-sm text-white placeholder-gray-400 focus:outline-none py-1"
+                  className="flex-1 bg-transparent text-sm text-white placeholder-gray-400 outline-none focus:outline-none py-1"
                   maxLength={500}
                 />
                 <button
