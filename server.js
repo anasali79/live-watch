@@ -238,6 +238,11 @@ app.prepare().then(() => {
       io.to(to).emit('webrtc-ice-candidate', { from: socket.id, candidate, kind });
     });
 
+    socket.on('request-stream', ({ roomId: rawRoomId }) => {
+      const roomId = normRoom(rawRoomId);
+      socket.to(roomId).emit('request-stream', { from: socket.id });
+    });
+
     socket.on('screen-share-stopped', ({ roomId }) => {
       const room = rooms.get(roomId);
       if (!room) return;

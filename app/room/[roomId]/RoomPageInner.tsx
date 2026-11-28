@@ -117,11 +117,13 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
     toggleMic: webrtcToggleMic,
     screenSharing,
     startScreenShare,
+    startCustomStream,
     stopScreenShare,
     localScreenStream,
     remoteScreenStream,
     remoteAudioStreams,
   } = useWebRTC({ socket, roomId, members, inRoom });
+  const [broadcastingLocal, setBroadcastingLocal] = useState(false);
 
   const showNotif = useCallback((msg: string) => {
     setNotification(msg);
@@ -489,6 +491,7 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
   const handleVideoSubmit = () => {
     const url = videoInput.trim();
     if (!url) return;
+    setBroadcastingLocal(false);
     if (screenSharing) stopScreenShare();
     const type = detectVideoType(url);
     socket.emit('video-change', { roomId, videoUrl: url, videoType: type });
@@ -507,17 +510,18 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
     showNotif('Video loaded! ▶️');
   };
 
-  const handleLocalFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLocalFile = (e: React.ChangeEvent<HTMLInputElement>, broadcast = false) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (screenSharing) stopScreenShare();
     const url = URL.createObjectURL(file);
     setLocalFile(url);
     setLocalFilePrompt('');
+    setBroadcastingLocal(broadcast);
     setRoomState(prev => ({
       ...prev,
       videoUrl: '',
-      videoType: 'local',
+      videoType: broadcast ? 'screen' : 'local',
       localFileName: file.name,
       isPlaying: false,
       currentTime: 0,
@@ -525,15 +529,33 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
     socket.emit('video-change', {
       roomId,
       videoUrl: '',
-      videoType: 'local',
+      videoType: broadcast ? 'screen' : 'local',
       localFileName: file.name,
     });
     setShowVideoSource(false);
-    showNotif(`Loaded: ${file.name} 📂`);
+    showNotif(broadcast ? `Streaming ${file.name} live to everyone! 🎬` : `Loaded: ${file.name} 📂`);
   };
+
+  const handleLocalCanPlay = useCallback(() => {
+    setBuffering(false);
+    if (!broadcastingLocal || !videoRef.current) return;
+    const el = videoRef.current as HTMLVideoElement & {
+      captureStream?: (fps?: number) => MediaStream;
+      mozCaptureStream?: (fps?: number) => MediaStream;
+    };
+    try {
+      const stream = el.captureStream ? el.captureStream(60) : el.mozCaptureStream?.(60);
+      if (stream && !screenSharing) {
+        startCustomStream(stream);
+      }
+    } catch {
+      showNotif('Live stream not supported in this browser for local files');
+    }
+  }, [broadcastingLocal, screenSharing, startCustomStream, showNotif]);
 
   const handleStartScreenShare = async () => {
     try {
+      setBroadcastingLocal(false);
       await startScreenShare();
       setLocalFile(null);
       setLocalFilePrompt('');
@@ -585,7 +607,7 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
 
   const videoSrc = localFile || (roomState.videoType === 'url' ? roomState.videoUrl : '');
   const youtubeId = roomState.videoType === 'youtube' ? extractYouTubeId(roomState.videoUrl) : null;
-  const isScreenActive = Boolean(localScreenStream || remoteScreenStream);
+  const isScreenActive = Boolean((localScreenStream && !broadcastingLocal) || remoteScreenStream);
 
   // ─── Error / Loading States ──────────────────────────────────────────────
   if (error) {
@@ -851,8 +873,8 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
             onClick={roomState.videoType === 'youtube' || isScreenActive ? undefined : togglePlay}
             style={{ cursor: showControls ? 'default' : 'none' }}
           >
-            {/* 1. Screen / VLC Share Stream */}
-            {roomState.videoType === 'screen' && isScreenActive ? (
+            {/* 1. Screen / VLC Share Stream (or Remote Stream on Friends) */}
+            {(roomState.videoType === 'screen' || Boolean(remoteScreenStream)) && isScreenActive ? (
               <div className="relative w-full h-full flex items-center justify-center" onClick={toggleScreenPlay}>
                 <video
                   ref={screenVideoRef}
@@ -969,7 +991,7 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
                 onTimeUpdate={handleTimeUpdate}
                 onLoadedMetadata={handleLoadedMetadata}
                 onWaiting={() => setBuffering(true)}
-                onCanPlay={() => setBuffering(false)}
+                onCanPlay={handleLocalCanPlay}
                 playsInline
               />
             ) : (
@@ -1334,23 +1356,24 @@ export default function RoomPageInner({ params }: { params: Promise<{ roomId: st
                   <div className="flex-1 h-px bg-white/10" />
                 </div>
 
-                {/* 3. Local File */}
+                {/* 3. Local Video (Stream Live to All OR Sync Same File) */}
                 <div>
                   <label className="text-sm text-gray-300 mb-2 flex items-center gap-2 font-medium">
-                    <Upload className="w-4 h-4 text-purple-400" /> Local Video / Audio File
+                    <Upload className="w-4 h-4 text-purple-400" /> Local Video / Movie File
                   </label>
-                  <label className="block cursor-pointer">
-                    <input type="file" accept="video/*,audio/*" onChange={handleLocalFile} className="hidden" />
-                    <div className="border-2 border-dashed border-white/15 hover:border-purple-500/50 rounded-xl p-4 text-center transition-colors hover:bg-purple-500/5">
-                      <Upload className="w-7 h-7 text-gray-500 mx-auto mb-1.5" />
-                      <p className="text-sm text-gray-300 font-medium">Click to browse local file</p>
-                      <p className="text-xs text-gray-500 mt-1">MP4, MKV, WebM, MP3 · Zero-upload instant playback</p>
+                  <label className="block cursor-pointer mb-2.5">
+                    <input type="file" accept="video/*,audio/*" onChange={(e) => handleLocalFile(e, true)} className="hidden" />
+                    <div className="bg-gradient-to-r from-purple-600/25 to-pink-600/25 hover:from-purple-600/35 hover:to-pink-600/35 border border-purple-500/40 rounded-xl p-4 text-left transition-all">
+                      <div className="text-sm font-semibold text-white">🎬 Stream Movie Live to All (Full Sync)</div>
+                      <div className="text-xs text-gray-300 mt-0.5">Select any movie from your device — streams live to all friends with 100% Play/Pause/Seek sync!</div>
                     </div>
                   </label>
-                  <div className="mt-2 flex items-start gap-2 text-xs text-yellow-500/70 bg-yellow-500/5 border border-yellow-500/15 rounded-lg p-2.5">
-                    <Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-                    <span>If both friends have the same file locally, both load it and play/pause/seek stay 100% synced.</span>
-                  </div>
+                  <label className="block cursor-pointer">
+                    <input type="file" accept="video/*,audio/*" onChange={(e) => handleLocalFile(e, false)} className="hidden" />
+                    <div className="border border-dashed border-white/15 hover:border-purple-500/50 rounded-xl p-3 text-center transition-colors hover:bg-purple-500/5">
+                      <p className="text-xs text-gray-400 font-medium">Or play local file (if both friends have the same file)</p>
+                    </div>
+                  </label>
                 </div>
               </div>
             </motion.div>
